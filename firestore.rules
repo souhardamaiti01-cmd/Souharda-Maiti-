@@ -1,0 +1,100 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+             data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 20 &&
+             data.avatar in ['CROWN', 'TIGER', 'ACE', 'STAR'] &&
+             data.coins is int && data.coins >= 0 && data.coins <= 100000000 &&
+             data.gems is int && data.gems >= 0 && data.gems <= 10000000 &&
+             data.trophies is int && data.trophies >= 0 && data.trophies <= 1000000 &&
+             data.xp is int && data.xp >= 0 && data.xp <= 100000000 &&
+             data.matchesPlayed is int && data.matchesPlayed >= 0 &&
+             data.matchesWon is int && data.matchesWon >= 0 && data.matchesWon <= data.matchesPlayed &&
+             data.currentWinStreak is int && data.currentWinStreak >= 0 &&
+             data.bestWinStreak is int && data.bestWinStreak >= 0 &&
+             data.totalPucksPocketed is int && data.totalPucksPocketed >= 0 &&
+             data.queensCovered is int && data.queensCovered >= 0 &&
+             data.unlockedStrikers is list && data.unlockedStrikers.size() >= 1 && data.unlockedStrikers.size() <= 10 && data.unlockedStrikers[0] is string &&
+             data.strikerLevels is map && data.strikerLevels.size() >= 1 && data.strikerLevels.size() <= 10 &&
+             data.unlockedPucks is list && data.unlockedPucks.size() >= 1 && data.unlockedPucks.size() <= 10 && data.unlockedPucks[0] is string &&
+             data.unlockedBoards is list && data.unlockedBoards.size() >= 1 && data.unlockedBoards.size() <= 10 && data.unlockedBoards[0] is string &&
+             data.equippedStriker is string && data.equippedStriker.size() >= 1 && data.equippedStriker.size() <= 40 &&
+             data.equippedPuckSkin is string && data.equippedPuckSkin.size() >= 1 && data.equippedPuckSkin.size() <= 40 &&
+             data.equippedBoardTheme is string && data.equippedBoardTheme.size() >= 1 && data.equippedBoardTheme.size() <= 40 &&
+             data.chestSlots is list && data.chestSlots.size() <= 4 && (data.chestSlots.size() == 0 || data.chestSlots[0] is map) &&
+             data.missions is list && data.missions.size() <= 10 && (data.missions.size() == 0 || data.missions[0] is map) &&
+             data.luckyShotsRemaining is int && data.luckyShotsRemaining >= 0 && data.luckyShotsRemaining <= 1000 &&
+             data.lastDailyBonusClaimDay is int && data.lastDailyBonusClaimDay >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      // Strictly private per-user read: only the owning user can get their own document; listing is disabled
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'playerName', 'avatar', 'coins', 'gems', 'trophies', 'xp',
+                         'matchesPlayed', 'matchesWon', 'currentWinStreak', 'bestWinStreak',
+                         'totalPucksPocketed', 'queensCovered', 'unlockedStrikers', 'strikerLevels',
+                         'unlockedPucks', 'unlockedBoards', 'equippedStriker', 'equippedPuckSkin',
+                         'equippedBoardTheme', 'chestSlots', 'missions', 'luckyShotsRemaining',
+                         'lastDailyBonusClaimDay', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'playerName', 'avatar', 'coins', 'gems', 'trophies', 'xp',
+                         'matchesPlayed', 'matchesWon', 'currentWinStreak', 'bestWinStreak',
+                         'totalPucksPocketed', 'queensCovered', 'unlockedStrikers', 'strikerLevels',
+                         'unlockedPucks', 'unlockedBoards', 'equippedStriker', 'equippedPuckSkin',
+                         'equippedBoardTheme', 'chestSlots', 'missions', 'luckyShotsRemaining',
+                         'lastDailyBonusClaimDay', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'playerName', 'avatar', 'coins', 'gems', 'trophies', 'xp',
+                         'matchesPlayed', 'matchesWon', 'currentWinStreak', 'bestWinStreak',
+                         'totalPucksPocketed', 'queensCovered', 'unlockedStrikers', 'strikerLevels',
+                         'unlockedPucks', 'unlockedBoards', 'equippedStriker', 'equippedPuckSkin',
+                         'equippedBoardTheme', 'chestSlots', 'missions', 'luckyShotsRemaining',
+                         'lastDailyBonusClaimDay', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+  }
+}

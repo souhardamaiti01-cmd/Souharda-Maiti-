@@ -1,0 +1,154 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private player progression, currencies, equipment, chests, and daily missions strictly isolated per authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this profile."
+        },
+        "playerName": {
+          "type": "string",
+          "description": "Display name shown in-game (1-20 characters)."
+        },
+        "avatar": {
+          "type": "string",
+          "enum": ["CROWN", "TIGER", "ACE", "STAR"],
+          "description": "Selected avatar style enum name."
+        },
+        "coins": {
+          "type": "integer",
+          "description": "Current coin balance."
+        },
+        "gems": {
+          "type": "integer",
+          "description": "Current gem balance."
+        },
+        "trophies": {
+          "type": "integer",
+          "description": "Current trophy count."
+        },
+        "xp": {
+          "type": "integer",
+          "description": "Accumulated experience points."
+        },
+        "matchesPlayed": {
+          "type": "integer",
+          "description": "Total arena matches played."
+        },
+        "matchesWon": {
+          "type": "integer",
+          "description": "Total arena matches won."
+        },
+        "currentWinStreak": {
+          "type": "integer",
+          "description": "Current consecutive wins."
+        },
+        "bestWinStreak": {
+          "type": "integer",
+          "description": "Highest consecutive win streak."
+        },
+        "totalPucksPocketed": {
+          "type": "integer",
+          "description": "Lifetime pucks pocketed."
+        },
+        "queensCovered": {
+          "type": "integer",
+          "description": "Lifetime queens covered."
+        },
+        "unlockedStrikers": {
+          "type": "array",
+          "description": "List of unlocked StrikerSkin enum names."
+        },
+        "strikerLevels": {
+          "type": "object",
+          "description": "Map of StrikerSkin enum name to upgrade level (1-5)."
+        },
+        "unlockedPucks": {
+          "type": "array",
+          "description": "List of unlocked PuckSkin enum names."
+        },
+        "unlockedBoards": {
+          "type": "array",
+          "description": "List of unlocked BoardTheme enum names."
+        },
+        "equippedStriker": {
+          "type": "string",
+          "description": "Equipped StrikerSkin enum name."
+        },
+        "equippedPuckSkin": {
+          "type": "string",
+          "description": "Equipped PuckSkin enum name."
+        },
+        "equippedBoardTheme": {
+          "type": "string",
+          "description": "Equipped BoardTheme enum name."
+        },
+        "chestSlots": {
+          "type": "array",
+          "description": "Up to 4 active victory chest objects."
+        },
+        "missions": {
+          "type": "array",
+          "description": "Daily mission progress objects."
+        },
+        "luckyShotsRemaining": {
+          "type": "integer",
+          "description": "Remaining free Lucky Shots."
+        },
+        "lastDailyBonusClaimDay": {
+          "type": "integer",
+          "description": "Epoch day number of last daily bonus claim."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "playerName",
+        "avatar",
+        "coins",
+        "gems",
+        "trophies",
+        "xp",
+        "matchesPlayed",
+        "matchesWon",
+        "currentWinStreak",
+        "bestWinStreak",
+        "totalPucksPocketed",
+        "queensCovered",
+        "unlockedStrikers",
+        "strikerLevels",
+        "unlockedPucks",
+        "unlockedBoards",
+        "equippedStriker",
+        "equippedPuckSkin",
+        "equippedBoardTheme",
+        "chestSlots",
+        "missions",
+        "luckyShotsRemaining",
+        "lastDailyBonusClaimDay",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Strictly private per-user game profile document accessible only by request.auth.uid == userId."
+    }
+  }
+}

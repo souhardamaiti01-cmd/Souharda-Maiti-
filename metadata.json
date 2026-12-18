@@ -1,0 +1,6 @@
+{
+  "name": "Dispool",
+  "description": "Pro Carrom Pool disc game featuring unlockable arenas, upgradeable strikers, custom boards, Lucky Shot, chests, missions, and Pass & Play.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

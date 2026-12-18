@@ -1,0 +1,37 @@
+<resources>
+    <string name="app_name">Dispool</string>
+    <string name="lobby_tagline">Pro Carrom Pool Arena</string>
+    <string name="lobby_hero_desc">Dispool luxury carrom arena</string>
+    <string name="mode_disc_pool">Disc Pool</string>
+    <string name="mode_disc_pool_desc">Sink all 9 pucks first. Fast, pure Carrom Pool action!</string>
+    <string name="mode_classic_carrom">Classic Carrom</string>
+    <string name="mode_classic_carrom_desc">Pocket your pucks &amp; cover the Red Queen for a +3 bonus.</string>
+    <string name="mode_freestyle">Freestyle</string>
+    <string name="mode_freestyle_desc">Any puck scores! White/Black 10, Queen 50. First to 120 wins.</string>
+    <string name="mode_lucky_shot">Lucky Shot</string>
+    <string name="opponent_vs_ai">Arena Match</string>
+    <string name="opponent_pass_play">Pass &amp; Play (2P)</string>
+    <string name="difficulty_easy">Casual</string>
+    <string name="difficulty_medium">Club Pro</string>
+    <string name="difficulty_hard">Master</string>
+    <string name="btn_play_match">Play Arena</string>
+    <string name="btn_rules">Rules</string>
+    <string name="btn_settings">Settings</string>
+    <string name="label_player_one">You</string>
+    <string name="label_player_two">Player 2</string>
+    <string name="label_bot_name">Challenger</string>
+    <string name="label_striker_slider">Slide to position striker</string>
+    <string name="label_drag_to_aim">Pull back on striker to aim &amp; shoot</string>
+    <string name="label_bot_thinking">Opponent is lining up a shot…</string>
+    <string name="btn_rematch">Play Again</string>
+    <string name="btn_back_lobby">Back to Hub</string>
+    <string name="settings_sound">Board Sound Effects</string>
+    <string name="settings_haptics">Tactile Haptics</string>
+    <string name="settings_aim_guide">Aim Trajectory Guide</string>
+
+    <!-- Google AdMob Production IDs -->
+    <string name="admob_app_id">ca-app-pub-8563174880221984~4675428249</string>
+    <string name="admob_banner_id">ca-app-pub-8563174880221984/1765873076</string>
+    <string name="admob_interstitial_id">ca-app-pub-8563174880221984/3657539244</string>
+    <string name="admob_rewarded_id">ca-app-pub-8563174880221984/6645142158</string>
+</resources>
