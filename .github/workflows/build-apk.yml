@@ -13,7 +13,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -43,12 +43,23 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
           keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" || true
-          [ -f app/google-services.json ] && echo "google-services.json present" || echo "WARNING: app/google-services.json missing in repo"
+          if [ ! -f app/google-services.json ]; then
+            echo "::error::app/google-services.json is missing from the GitHub repository!"
+          fi
 
       - name: Build Debug APK
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          set +e
+          ./gradlew :app:assembleDebug --no-daemon --console=plain -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" 2>&1 | tee gradle_build.log
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            SUMMARY=$(grep -E "^(e:|FAILURE:|Execution failed|\* What went wrong:|> )" gradle_build.log | head -n 12 | tr '\n' ' ')
+            echo "::error::Gradle failed: $SUMMARY"
+            tail -n 60 gradle_build.log
+            exit "$STATUS"
+          fi
 
       - name: Upload Dispool APK
         uses: actions/upload-artifact@v4

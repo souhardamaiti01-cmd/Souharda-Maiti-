@@ -18,6 +18,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
 import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdListener
@@ -228,9 +231,19 @@ fun AdMobBannerBar(
         }.getOrNull()
     }
 
-    DisposableEffect(adView) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, adView) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> runCatching { adView?.resume() }
+                Lifecycle.Event.ON_PAUSE -> runCatching { adView?.pause() }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
-            adView?.destroy()
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            runCatching { adView?.destroy() }
         }
     }
 
