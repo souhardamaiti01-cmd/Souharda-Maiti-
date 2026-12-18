@@ -19,8 +19,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Diamond
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MonetizationOn
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -43,10 +45,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
+import com.example.data.AppReleaseInfo
 import com.example.game.ChestRewardResult
 import com.example.game.MatchSettings
 import com.example.ui.theme.DeepGoldText
+import com.example.ui.theme.EmeraldGlow
 import com.example.ui.theme.MahoganySurface
 import com.example.ui.theme.TournamentGold
 import com.example.ui.theme.WalnutContainer
@@ -208,12 +213,130 @@ private fun RuleSection(title: String, body: String) {
 }
 
 @Composable
+fun AppUpdateDialog(
+    update: AppReleaseInfo,
+    onUpdateNow: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = { if (!update.isForceUpdate) onDismiss() },
+        containerColor = WalnutContainer,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(60.dp)
+                        .clip(CircleShape)
+                        .background(TournamentGold.copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SystemUpdate,
+                        contentDescription = null,
+                        tint = TournamentGold,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = update.releaseTitle,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = TournamentGold,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    color = MahoganySurface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, TournamentGold.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "v${BuildConfig.VERSION_NAME}  →  v${update.latestVersionName}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = EmeraldGlow,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = update.apkSizeLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Text(
+                    text = "What's New",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = TournamentGold,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = update.releaseNotes,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onUpdateNow,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = TournamentGold,
+                    contentColor = DeepGoldText
+                ),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("update_now_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Download,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("Update Now", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = if (!update.isForceUpdate) {
+            {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("update_later_button")
+                ) {
+                    Text("Later", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        } else null
+    )
+}
+
+@Composable
 fun CarromSettingsDialog(
     settings: MatchSettings,
     accountEmail: String?,
+    availableUpdate: AppReleaseInfo? = null,
     onSoundChange: (Boolean) -> Unit,
     onHapticsChange: (Boolean) -> Unit,
     onAimGuideChange: (Boolean) -> Unit,
+    onCheckForUpdates: () -> Unit = {},
     onSignOut: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -257,6 +380,40 @@ fun CarromSettingsDialog(
                         text = "Signed in as $accountEmail",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    text = "Dispool v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = onCheckForUpdates,
+                    border = BorderStroke(
+                        1.dp,
+                        if (availableUpdate != null) EmeraldGlow else TournamentGold.copy(alpha = 0.55f)
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("settings_check_update_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SystemUpdate,
+                        contentDescription = null,
+                        tint = if (availableUpdate != null) EmeraldGlow else TournamentGold,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (availableUpdate != null) {
+                            "Update Available (v${availableUpdate.latestVersionName})"
+                        } else {
+                            "Check for Updates"
+                        },
+                        color = if (availableUpdate != null) EmeraldGlow else TournamentGold,
+                        fontWeight = FontWeight.Bold
                     )
                 }
                 OutlinedButton(

@@ -49,6 +49,8 @@ service cloud.firestore {
              data.missions is list && data.missions.size() <= 10 && (data.missions.size() == 0 || data.missions[0] is map) &&
              data.luckyShotsRemaining is int && data.luckyShotsRemaining >= 0 && data.luckyShotsRemaining <= 1000 &&
              data.lastDailyBonusClaimDay is int && data.lastDailyBonusClaimDay >= 0 &&
+             (!('lastFreeLuckyShotDay' in data) || (data.lastFreeLuckyShotDay is int && data.lastFreeLuckyShotDay >= 0)) &&
+             (!('lastDailyMissionsDay' in data) || (data.lastDailyMissionsDay is int && data.lastDailyMissionsDay >= 0)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -75,7 +77,8 @@ service cloud.firestore {
                          'totalPucksPocketed', 'queensCovered', 'unlockedStrikers', 'strikerLevels',
                          'unlockedPucks', 'unlockedBoards', 'equippedStriker', 'equippedPuckSkin',
                          'equippedBoardTheme', 'chestSlots', 'missions', 'luckyShotsRemaining',
-                         'lastDailyBonusClaimDay', 'createdAt', 'updatedAt'
+                         'lastDailyBonusClaimDay', 'lastFreeLuckyShotDay', 'lastDailyMissionsDay',
+                         'createdAt', 'updatedAt'
                        ]) &&
                        isValidUserProfile(incoming());
 
@@ -91,10 +94,17 @@ service cloud.firestore {
                          'totalPucksPocketed', 'queensCovered', 'unlockedStrikers', 'strikerLevels',
                          'unlockedPucks', 'unlockedBoards', 'equippedStriker', 'equippedPuckSkin',
                          'equippedBoardTheme', 'chestSlots', 'missions', 'luckyShotsRemaining',
-                         'lastDailyBonusClaimDay', 'updatedAt'
+                         'lastDailyBonusClaimDay', 'lastFreeLuckyShotDay', 'lastDailyMissionsDay',
+                         'updatedAt'
                        ]);
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /app_config/{configId} {
+      // Signed-in players can read /app_config/release for in-app update notifications; all client writes are denied
+      allow get: if isSignedIn() && configId == 'release';
+      allow list, create, update, delete: if false;
     }
   }
 }

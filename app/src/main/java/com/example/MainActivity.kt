@@ -1,5 +1,7 @@
 package com.example
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -56,6 +58,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.ads.AdMobManager
+import com.example.data.AppUpdateRepository
 import com.example.data.FirestoreProfileRepository
 import com.example.data.SettingsRepository
 import com.example.game.CarromViewModel
@@ -67,6 +70,7 @@ import com.example.game.TurnPhase
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOutWithCleanup
 import com.example.ui.game.CarromGameScreen
+import com.example.ui.lobby.AppUpdateDialog
 import com.example.ui.lobby.CarromRulesDialog
 import com.example.ui.lobby.CarromSettingsDialog
 import com.example.ui.lobby.ChestRewardDialog
@@ -162,7 +166,8 @@ private fun AuthenticatedDispoolApp(
                     settingsRepo = SettingsRepository(app.applicationContext),
                     profileRepo = FirestoreProfileRepository(db),
                     currentUserId = currentUserId,
-                    defaultDisplayName = defaultDisplayName
+                    defaultDisplayName = defaultDisplayName,
+                    updateRepo = AppUpdateRepository(db)
                 )
             }
         }
@@ -271,12 +276,24 @@ private fun AuthenticatedDispoolApp(
             val inMatch by vm.inMatch.collectAsStateWithLifecycle()
             val chestReward by vm.chestReward.collectAsStateWithLifecycle()
             val toastMessage by vm.toastMessage.collectAsStateWithLifecycle()
+            val availableUpdate by vm.availableUpdate.collectAsStateWithLifecycle()
+            val liveNowMs by vm.liveNowMs.collectAsStateWithLifecycle()
             val isAdSdkReady by adMobManager.isSdkReady.collectAsStateWithLifecycle()
             val isRewardedAdReady by adMobManager.isRewardedReady.collectAsStateWithLifecycle()
 
             var showRules by rememberSaveable { mutableStateOf(false) }
             var showSettings by rememberSaveable { mutableStateOf(false) }
+            var showUpdateDialog by rememberSaveable { mutableStateOf(false) }
+            var autoPromptedVersionCode by rememberSaveable { mutableStateOf<Int?>(null) }
             val snackbarHostState = remember { SnackbarHostState() }
+
+            LaunchedEffect(availableUpdate, inMatch) {
+                val update = availableUpdate
+                if (update != null && !inMatch && autoPromptedVersionCode != update.latestVersionCode) {
+                    autoPromptedVersionCode = update.latestVersionCode
+                    showUpdateDialog = true
+                }
+            }
 
             LaunchedEffect(toastMessage) {
                 val msg = toastMessage
@@ -347,8 +364,11 @@ private fun AuthenticatedDispoolApp(
                     DispoolHomeScreen(
                         profile = profile,
                         accountEmail = accountEmail,
+                        availableUpdate = availableUpdate,
+                        liveNowMs = liveNowMs,
                         isAdSdkReady = isAdSdkReady,
                         isRewardedAdReady = isRewardedAdReady,
+                        onOpenUpdateDialog = { showUpdateDialog = true },
                         onWatchAdForCoins = {
                             adMobManager.showRewardedAd(
                                 activity = activity,
@@ -389,14 +409,36 @@ private fun AuthenticatedDispoolApp(
                 CarromSettingsDialog(
                     settings = settings,
                     accountEmail = accountEmail,
+                    availableUpdate = availableUpdate,
                     onSoundChange = { vm.setSoundEnabled(it) },
                     onHapticsChange = { vm.setHapticsEnabled(it) },
                     onAimGuideChange = { vm.setAimGuideEnabled(it) },
+                    onCheckForUpdates = {
+                        showSettings = false
+                        vm.checkForUpdatesManually {
+                            showUpdateDialog = true
+                        }
+                    },
                     onSignOut = {
                         showSettings = false
                         handleSignOut()
                     },
                     onDismiss = { showSettings = false }
+                )
+            }
+            val updateInfo = availableUpdate
+            if (showUpdateDialog && updateInfo != null) {
+                AppUpdateDialog(
+                    update = updateInfo,
+                    onUpdateNow = {
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(updateInfo.downloadUrl))
+                            context.startActivity(intent)
+                        } catch (_: Exception) {
+                            // Fallback if no browser is installed
+                        }
+                    },
+                    onDismiss = { showUpdateDialog = false }
                 )
             }
             val reward = chestReward

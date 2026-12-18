@@ -3,13 +3,18 @@ package com.example.game
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.audio.CarromSoundEngine
+import com.example.data.AppReleaseInfo
+import com.example.data.AppUpdateRepository
 import com.example.data.FirestoreProfileRepository
 import com.example.data.SettingsRepository
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -44,7 +49,8 @@ class CarromViewModel(
     private val settingsRepo: SettingsRepository,
     private val profileRepo: FirestoreProfileRepository,
     private val currentUserId: String,
-    private val defaultDisplayName: String?
+    private val defaultDisplayName: String?,
+    private val updateRepo: AppUpdateRepository? = null
 ) : ViewModel() {
 
     private val soundEngine = CarromSoundEngine()
@@ -101,6 +107,25 @@ class CarromViewModel(
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
+    val availableUpdate: StateFlow<AppReleaseInfo?> = (
+        updateRepo?.observeReleaseUpdate() ?: flowOf(null)
+    ).stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000L),
+        initialValue = null
+    )
+
+    val liveNowMs: StateFlow<Long> = flow {
+        while (true) {
+            emit(profileRepo.currentServerNowMs())
+            delay(1000L)
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000L),
+        initialValue = profileRepo.currentServerNowMs()
+    )
+
     private val _feedbackEvents = MutableSharedFlow<GameFeedbackEvent>(extraBufferCapacity = 16)
     val feedbackEvents: SharedFlow<GameFeedbackEvent> = _feedbackEvents.asSharedFlow()
 
@@ -122,6 +147,21 @@ class CarromViewModel(
         viewModelScope.launch {
             val result = profileRepo.ensureProfileInitialized(currentUserId, defaultDisplayName)
             result.onSuccess { isNewUser ->
+                val todayKey = DailyClock.localDayKey(profileRepo.currentServerNowMs())
+                mutateProfile { p ->
+                    val shouldResetMissions = p.lastDailyMissionsDay < todayKey &&
+                        (p.lastDailyMissionsDay == 0L || p.missions.any { it.progress > 0 || it.claimed })
+                    val expectedLucky = if (p.lastFreeLuckyShotDay < todayKey) 1 else 0
+                    if (shouldResetMissions || p.luckyShotsRemaining != expectedLucky || p.lastDailyMissionsDay < todayKey) {
+                        p.copy(
+                            missions = if (shouldResetMissions) PlayerProfile.defaultMissions() else p.missions,
+                            lastDailyMissionsDay = todayKey,
+                            luckyShotsRemaining = expectedLucky
+                        )
+                    } else {
+                        p
+                    }
+                }
                 if (isNewUser) {
                     _toastMessage.value = "Welcome to Dispool! +1000 Starter Coins added!"
                 }
@@ -187,20 +227,23 @@ class CarromViewModel(
         )
     }
 
-    fun startLuckyShot(useGemsIfEmpty: Boolean = false) {
+    fun startLuckyShot(@Suppress("UNUSED_PARAMETER") useGemsIfEmpty: Boolean = false) {
         val prof = profile.value
-        if (prof.luckyShotsRemaining <= 0) {
-            if (useGemsIfEmpty && prof.gems >= 10) {
-                viewModelScope.launch {
-                    mutateProfile { it.copy(gems = (it.gems - 10).coerceAtLeast(0)) }
-                }
-            } else {
-                _toastMessage.value = if (useGemsIfEmpty) "Need 10 Gems for an extra Lucky Shot!" else "No free Lucky Shots left!"
-                return
-            }
-        } else {
-            viewModelScope.launch {
-                mutateProfile { it.copy(luckyShotsRemaining = (it.luckyShotsRemaining - 1).coerceAtLeast(0)) }
+        val nowMs = profileRepo.currentServerNowMs()
+        val todayKey = DailyClock.localDayKey(nowMs)
+        if (prof.lastFreeLuckyShotDay >= todayKey) {
+            val remaining = DailyClock.formatCountdown(DailyClock.millisUntilNextLocalMidnight(nowMs))
+            _toastMessage.value = "Daily Lucky Shot used! Next chance in $remaining"
+            return
+        }
+
+        viewModelScope.launch {
+            mutateProfile { p ->
+                if (p.lastFreeLuckyShotDay >= todayKey) p
+                else p.copy(
+                    luckyShotsRemaining = 0,
+                    lastFreeLuckyShotDay = todayKey
+                )
             }
         }
 
@@ -778,23 +821,25 @@ class CarromViewModel(
     }
 
     fun claimDailyBonus() {
-        val today = System.currentTimeMillis() / 86_400_000L
+        val nowMs = profileRepo.currentServerNowMs()
+        val todayKey = DailyClock.localDayKey(nowMs)
         viewModelScope.launch {
             val prof = profile.value
-            if (prof.lastDailyBonusClaimDay >= today && prof.coins >= 50) {
-                _toastMessage.value = "Daily Bonus already claimed today!"
+            if (prof.lastDailyBonusClaimDay >= todayKey) {
+                val remaining = DailyClock.formatCountdown(DailyClock.millisUntilNextLocalMidnight(nowMs))
+                _toastMessage.value = "Daily Reward already claimed! Next in $remaining"
                 return@launch
             }
             val bonusCoins = 500
             mutateProfile { p ->
-                p.copy(
+                if (p.lastDailyBonusClaimDay >= todayKey) p
+                else p.copy(
                     coins = p.coins + bonusCoins,
                     gems = p.gems + 5,
-                    luckyShotsRemaining = maxOf(p.luckyShotsRemaining, 2),
-                    lastDailyBonusClaimDay = today
+                    lastDailyBonusClaimDay = todayKey
                 )
             }
-            _toastMessage.value = "Claimed +500 Coins, +5 Gems & Lucky Shots!"
+            _toastMessage.value = "Daily Reward claimed: +500 Coins & +5 Gems!"
             if (settings.value.soundEnabled) soundEngine.playWin()
         }
     }
@@ -824,12 +869,12 @@ class CarromViewModel(
         viewModelScope.launch {
             mutateProfile { p ->
                 p.copy(
-                    coins = p.coins + 400,
-                    luckyShotsRemaining = p.luckyShotsRemaining + 1,
+                    coins = p.coins + 500,
+                    gems = p.gems + 5,
                     xp = p.xp + 15
                 )
             }
-            _toastMessage.value = "Reward Earned: +400 Coins & +1 Lucky Shot!"
+            _toastMessage.value = "Reward Earned: +500 Coins & +5 Gems!"
             if (settings.value.soundEnabled) soundEngine.playWin()
         }
     }
@@ -848,6 +893,32 @@ class CarromViewModel(
 
     fun notifyAdNotReady() {
         _toastMessage.value = "Ad is still loading, please try again in a moment."
+    }
+
+    fun checkForUpdatesManually(onUpdateFound: (AppReleaseInfo) -> Unit) {
+        val cached = availableUpdate.value
+        if (cached != null) {
+            onUpdateFound(cached)
+            return
+        }
+        val repo = updateRepo
+        if (repo == null) {
+            _toastMessage.value = "Dispool v${BuildConfig.VERSION_NAME} is up to date."
+            return
+        }
+        viewModelScope.launch {
+            repo.checkReleaseOnce()
+                .onSuccess { info ->
+                    if (info != null) {
+                        onUpdateFound(info)
+                    } else {
+                        _toastMessage.value = "Dispool v${BuildConfig.VERSION_NAME} is up to date!"
+                    }
+                }
+                .onFailure {
+                    _toastMessage.value = "Unable to check updates right now. Check your connection."
+                }
+        }
     }
 
     override fun onCleared() {

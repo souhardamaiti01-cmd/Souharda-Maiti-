@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -81,9 +82,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ads.AdMobBannerBar
+import com.example.data.AppReleaseInfo
 import com.example.game.ArenaTier
 import com.example.game.AvatarStyle
 import com.example.game.BoardTheme
+import com.example.game.DailyClock
 import com.example.game.GameMode
 import com.example.game.PlayerProfile
 import com.example.game.PuckSkin
@@ -108,8 +111,11 @@ private enum class HomeTab(val label: String, val icon: ImageVector) {
 fun DispoolHomeScreen(
     profile: PlayerProfile,
     accountEmail: String?,
+    availableUpdate: AppReleaseInfo? = null,
+    liveNowMs: Long = System.currentTimeMillis(),
     isAdSdkReady: Boolean,
     isRewardedAdReady: Boolean,
+    onOpenUpdateDialog: () -> Unit = {},
     onWatchAdForCoins: () -> Unit,
     onOpenRules: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -175,14 +181,23 @@ fun DispoolHomeScreen(
                 // Top Currency & Profile Header
                 DispoolTopBar(
                     profile = profile,
+                    hasUpdateBadge = availableUpdate != null,
                     onProfileClick = { currentTab = HomeTab.PROFILE },
                     onOpenRules = onOpenRules,
                     onOpenSettings = onOpenSettings
                 )
 
+                if (availableUpdate != null) {
+                    UpdateNotificationBanner(
+                        update = availableUpdate,
+                        onClick = onOpenUpdateDialog
+                    )
+                }
+
                 when (currentTab) {
                     HomeTab.PLAY -> PlayArenaTab(
                         profile = profile,
+                        liveNowMs = liveNowMs,
                         isRewardedAdReady = isRewardedAdReady,
                         onWatchAdForCoins = onWatchAdForCoins,
                         onStartArenaMatch = onStartArenaMatch,
@@ -218,6 +233,7 @@ fun DispoolHomeScreen(
 @Composable
 private fun DispoolTopBar(
     profile: PlayerProfile,
+    hasUpdateBadge: Boolean,
     onProfileClick: () -> Unit,
     onOpenRules: () -> Unit,
     onOpenSettings: () -> Unit
@@ -285,7 +301,89 @@ private fun DispoolTopBar(
                 onClick = onOpenSettings,
                 modifier = Modifier.testTag("lobby_settings_button")
             ) {
-                Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.btn_settings))
+                Box {
+                    Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.btn_settings))
+                    if (hasUpdateBadge) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .align(Alignment.TopEnd)
+                                .clip(CircleShape)
+                                .background(EmeraldGlow)
+                                .border(1.dp, EspressoDark, CircleShape)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateNotificationBanner(
+    update: AppReleaseInfo,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        color = WalnutElevated,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, TournamentGold.copy(alpha = 0.75f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 10.dp)
+            .testTag("in_app_update_banner")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(TournamentGold.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.SystemUpdate,
+                    contentDescription = "Update available",
+                    tint = TournamentGold,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Update Available • v${update.latestVersionName}",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TournamentGold,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${update.apkSizeLabel} — Tap to update now",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Surface(
+                color = TournamentGold,
+                shape = RoundedCornerShape(50)
+            ) {
+                Text(
+                    text = "Update",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = DeepGoldText,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
             }
         }
     }
@@ -317,6 +415,7 @@ private fun CurrencyPill(icon: ImageVector, value: String, tint: Color) {
 @Composable
 private fun PlayArenaTab(
     profile: PlayerProfile,
+    liveNowMs: Long,
     isRewardedAdReady: Boolean,
     onWatchAdForCoins: () -> Unit,
     onStartArenaMatch: (GameMode, ArenaTier) -> Unit,
@@ -327,6 +426,10 @@ private fun PlayArenaTab(
 ) {
     var selectedMode by rememberSaveable { mutableStateOf(GameMode.DISC_POOL) }
     var selectedArena by rememberSaveable { mutableStateOf(ArenaTier.KOLKATA_CLUB) }
+    val todayKey = DailyClock.localDayKey(liveNowMs)
+    val dailyBonusAvailable = profile.lastDailyBonusClaimDay < todayKey
+    val dailyLuckyShotAvailable = profile.lastFreeLuckyShotDay < todayKey
+    val resetCountdown = DailyClock.formatCountdown(DailyClock.millisUntilNextLocalMidnight(liveNowMs))
 
     Column(
         modifier = Modifier
@@ -389,7 +492,7 @@ private fun PlayArenaTab(
             }
         }
 
-        // Daily Bonus & Lucky Shot Row
+        // Daily Bonus & Lucky Shot Row (strictly once per day with live countdown)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -398,54 +501,90 @@ private fun PlayArenaTab(
                 onClick = onClaimDailyBonus,
                 color = WalnutContainer,
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, TournamentGold.copy(alpha = 0.55f)),
+                border = BorderStroke(
+                    1.dp,
+                    if (dailyBonusAvailable) TournamentGold.copy(alpha = 0.75f) else TournamentGold.copy(alpha = 0.25f)
+                ),
                 modifier = Modifier
                     .weight(1f)
-                    .height(62.dp)
+                    .height(64.dp)
                     .testTag("daily_bonus_button")
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.CardGiftcard, null, tint = TournamentGold, modifier = Modifier.size(26.dp))
+                    Icon(
+                        imageVector = Icons.Default.CardGiftcard,
+                        contentDescription = null,
+                        tint = if (dailyBonusAvailable) TournamentGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(26.dp)
+                    )
                     Spacer(Modifier.width(8.dp))
                     Column {
-                        Text("Daily Bonus", style = MaterialTheme.typography.labelLarge, color = TournamentGold)
-                        Text("+500 Coins", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = if (dailyBonusAvailable) "Daily Reward" else "Claimed Today",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (dailyBonusAvailable) TournamentGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (dailyBonusAvailable) "+500 Coins • +5 Gems" else "Next: $resetCountdown",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (dailyBonusAvailable) EmeraldGlow else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
 
             Surface(
-                onClick = { onStartLuckyShot(profile.luckyShotsRemaining <= 0) },
+                onClick = { onStartLuckyShot(false) },
                 color = WalnutContainer,
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, RubyQueen.copy(alpha = 0.65f)),
+                border = BorderStroke(
+                    1.dp,
+                    if (dailyLuckyShotAvailable) RubyQueen.copy(alpha = 0.75f) else RubyQueen.copy(alpha = 0.25f)
+                ),
                 modifier = Modifier
                     .weight(1f)
-                    .height(62.dp)
+                    .height(64.dp)
                     .testTag("lucky_shot_button")
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.CenterFocusStrong, null, tint = RubyQueen, modifier = Modifier.size(26.dp))
+                    Icon(
+                        imageVector = Icons.Default.CenterFocusStrong,
+                        contentDescription = null,
+                        tint = if (dailyLuckyShotAvailable) RubyQueen else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(26.dp)
+                    )
                     Spacer(Modifier.width(8.dp))
                     Column {
-                        Text("Lucky Shot", style = MaterialTheme.typography.labelLarge, color = Color.White)
                         Text(
-                            text = if (profile.luckyShotsRemaining > 0) "${profile.luckyShotsRemaining} Free Left" else "Play (10 Gems)",
+                            text = "Lucky Shot",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (dailyLuckyShotAvailable) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (dailyLuckyShotAvailable) "1 Free Daily" else "Next: $resetCountdown",
                             style = MaterialTheme.typography.labelSmall,
-                            color = EmeraldGlow
+                            color = if (dailyLuckyShotAvailable) EmeraldGlow else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
         }
 
-        // Watch Rewarded Ad for Free Coins & Lucky Shot
+        // Watch Rewarded Ad for Free Coins & Gems
         Surface(
             onClick = onWatchAdForCoins,
             color = WalnutElevated,
@@ -478,7 +617,7 @@ private fun PlayArenaTab(
                             color = Color.White
                         )
                         Text(
-                            text = "+400 Coins & +1 Lucky Shot",
+                            text = "+500 Coins & +5 Gems",
                             style = MaterialTheme.typography.labelSmall,
                             color = EmeraldGlow
                         )

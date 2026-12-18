@@ -681,27 +681,29 @@ private fun MatchOverOverlay(
                     Spacer(modifier = Modifier.height(10.dp))
                 }
 
-                Button(
-                    onClick = onRematch,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("rematch_button"),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = TournamentGold,
-                        contentColor = DeepGoldText
-                    ),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Icon(imageVector = Icons.Default.Refresh, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (isLucky) "Play Lucky Shot Again" else stringResource(R.string.btn_rematch),
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                }
+                if (!isLucky) {
+                    Button(
+                        onClick = onRematch,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("rematch_button"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = TournamentGold,
+                            contentColor = DeepGoldText
+                        ),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Icon(imageVector = Icons.Default.Refresh, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.btn_rematch),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
 
                 OutlinedButton(
                     onClick = onBackToLobby,

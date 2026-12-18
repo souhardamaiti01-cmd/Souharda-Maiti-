@@ -100,7 +100,15 @@
         },
         "lastDailyBonusClaimDay": {
           "type": "integer",
-          "description": "Epoch day number of last daily bonus claim."
+          "description": "Local calendar day key of last daily bonus claim."
+        },
+        "lastFreeLuckyShotDay": {
+          "type": "integer",
+          "description": "Local calendar day key of last daily free Lucky Shot used."
+        },
+        "lastDailyMissionsDay": {
+          "type": "integer",
+          "description": "Local calendar day key when daily missions were last reset."
         },
         "createdAt": {
           "type": "string",
@@ -141,6 +149,42 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AppReleaseConfig": {
+      "title": "AppReleaseConfig",
+      "description": "Read-only release metadata for in-app update notifications and external download link.",
+      "type": "object",
+      "properties": {
+        "latestVersionCode": {
+          "type": "integer",
+          "description": "Highest available APK versionCode."
+        },
+        "latestVersionName": {
+          "type": "string",
+          "description": "Human-readable version name shown in the update prompt (e.g. 1.8)."
+        },
+        "releaseTitle": {
+          "type": "string",
+          "description": "Short headline shown in the update notification dialog."
+        },
+        "releaseNotes": {
+          "type": "string",
+          "description": "Summary of new features or fixes in this release."
+        },
+        "downloadUrl": {
+          "type": "string",
+          "description": "HTTPS URL opened in browser/store when the player taps Update Now."
+        },
+        "apkSizeLabel": {
+          "type": "string",
+          "description": "Optional display label for the APK file/size (e.g. Dispool v1.8 APK • 29 MB)."
+        },
+        "isForceUpdate": {
+          "type": "boolean",
+          "description": "Whether dismissing the update dialog is disabled."
+        }
+      },
+      "required": ["latestVersionCode", "latestVersionName", "downloadUrl"]
     }
   },
   "firestore": {
@@ -149,6 +193,12 @@
         "$ref": "#/entities/UserProfile"
       },
       "description": "Strictly private per-user game profile document accessible only by request.auth.uid == userId."
+    },
+    "/app_config/{configId}": {
+      "schema": {
+        "$ref": "#/entities/AppReleaseConfig"
+      },
+      "description": "Server-managed release configuration (/app_config/release) readable by signed-in users only; client writes denied."
     }
   }
 }

@@ -41,8 +41,10 @@ function validProfilePayload(uid, timestamp = new Date(Date.now() - 2000)) {
       { id: "puck_hunter", progress: 0, claimed: false },
       { id: "arena_winner", progress: 0, claimed: false }
     ],
-    luckyShotsRemaining: 2,
+    luckyShotsRemaining: 1,
     lastDailyBonusClaimDay: 0,
+    lastFreeLuckyShotDay: 0,
+    lastDailyMissionsDay: 0,
     createdAt: timestamp,
     updatedAt: timestamp
   };
@@ -115,6 +117,8 @@ test("Authenticated owner: valid create, get, and partial update payloads succee
       matchesWon: 1,
       currentWinStreak: 1,
       bestWinStreak: 1,
+      lastDailyBonusClaimDay: 2026352,
+      lastFreeLuckyShotDay: 2026352,
       updatedAt: new Date(Date.now() - 1000),
     })
   );
@@ -171,4 +175,37 @@ test("Validation & anti-tamper guards: reject ghost fields, immutable edits, inv
       updatedAt: new Date(Date.now() + 60000),
     })
   );
+});
+
+test("App release config: signed-in users can get /app_config/release; unauth reads, listing, and all client writes fail", async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("app_config").doc("release").set({
+      latestVersionCode: 10,
+      latestVersionName: "1.10",
+      releaseTitle: "New Arena & Bug Fixes",
+      releaseNotes: "Updated strikers and smoother gameplay.",
+      downloadUrl: "https://example.com/dispool-release",
+      apkSizeLabel: "Dispool v1.10 APK • 29 MB",
+      isForceUpdate: false,
+    });
+  });
+
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(unauthDb.collection("app_config").doc("release").get());
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  await assertSucceeds(aliceDb.collection("app_config").doc("release").get());
+  await assertFails(aliceDb.collection("app_config").doc("other").get());
+  await assertFails(aliceDb.collection("app_config").get());
+  await assertFails(
+    aliceDb.collection("app_config").doc("release").set({
+      latestVersionCode: 99,
+      latestVersionName: "9.9",
+      downloadUrl: "https://evil.example.com",
+    })
+  );
+  await assertFails(
+    aliceDb.collection("app_config").doc("release").update({ latestVersionCode: 99 })
+  );
+  await assertFails(aliceDb.collection("app_config").doc("release").delete());
 });

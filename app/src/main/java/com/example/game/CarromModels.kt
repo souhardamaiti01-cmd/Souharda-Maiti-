@@ -429,8 +429,10 @@ data class PlayerProfile(
     val equippedBoardTheme: BoardTheme = BoardTheme.CLASSIC_BIRCH,
     val chestSlots: List<ChestSlot> = emptyList(),
     val missions: List<DailyMission> = defaultMissions(),
-    val luckyShotsRemaining: Int = 2,
-    val lastDailyBonusClaimDay: Long = 0L
+    val luckyShotsRemaining: Int = 1,
+    val lastDailyBonusClaimDay: Long = 0L,
+    val lastFreeLuckyShotDay: Long = 0L,
+    val lastDailyMissionsDay: Long = 0L
 ) {
     val level: Int get() = 1 + (xp / 120)
     val league: LeagueRank get() = LeagueRank.forTrophies(trophies)

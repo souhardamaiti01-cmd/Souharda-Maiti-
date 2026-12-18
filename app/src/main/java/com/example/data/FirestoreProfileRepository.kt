@@ -17,9 +17,13 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -35,6 +39,11 @@ class FirestoreProfileRepository(
             context.applicationContext.getString(R.string.firestore_database_id)
         )
     )
+
+    private val _serverClockOffsetMs = MutableStateFlow(0L)
+    val serverClockOffsetMs: StateFlow<Long> = _serverClockOffsetMs.asStateFlow()
+
+    fun currentServerNowMs(): Long = System.currentTimeMillis() + _serverClockOffsetMs.value
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid
@@ -74,14 +83,28 @@ class FirestoreProfileRepository(
             check(uid == userId) { "Signed-in user changed; refusing cross-user write." }
             val docRef = db.collection("users").document(userId)
             val existing = docRef.get().await()
-            if (!existing.exists()) {
+            val isNew = if (!existing.exists()) {
                 val initialName = cleanPlayerName(defaultDisplayName)
                 val initial = PlayerProfile(playerName = initialName, coins = 1000)
                 docRef.set(toCreateMap(uid, initial)).await()
-                Result.success(true)
+                true
             } else {
-                Result.success(false)
+                docRef.update("updatedAt", FieldValue.serverTimestamp()).await()
+                false
             }
+            try {
+                val t0 = System.currentTimeMillis()
+                val serverSnap = docRef.get(Source.SERVER).await()
+                val t1 = System.currentTimeMillis()
+                val serverMs = serverSnap.getTimestamp("updatedAt")?.toDate()?.time
+                if (serverMs != null) {
+                    val clientMid = t0 + (t1 - t0) / 2L
+                    _serverClockOffsetMs.value = serverMs - clientMid
+                }
+            } catch (_: Exception) {
+                // Keep previous offset if server round-trip failed
+            }
+            Result.success(isNew)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -153,7 +176,9 @@ class FirestoreProfileRepository(
             chestSlots = p.chestSlots.take(4),
             missions = p.missions.take(10),
             luckyShotsRemaining = p.luckyShotsRemaining.coerceIn(0, 1000),
-            lastDailyBonusClaimDay = p.lastDailyBonusClaimDay.coerceAtLeast(0L)
+            lastDailyBonusClaimDay = p.lastDailyBonusClaimDay.coerceAtLeast(0L),
+            lastFreeLuckyShotDay = p.lastFreeLuckyShotDay.coerceAtLeast(0L),
+            lastDailyMissionsDay = p.lastDailyMissionsDay.coerceAtLeast(0L)
         )
     }
 
@@ -196,6 +221,8 @@ class FirestoreProfileRepository(
             },
             "luckyShotsRemaining" to sanitized.luckyShotsRemaining.toLong(),
             "lastDailyBonusClaimDay" to sanitized.lastDailyBonusClaimDay,
+            "lastFreeLuckyShotDay" to sanitized.lastFreeLuckyShotDay,
+            "lastDailyMissionsDay" to sanitized.lastDailyMissionsDay,
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
@@ -239,6 +266,8 @@ class FirestoreProfileRepository(
             },
             "luckyShotsRemaining" to sanitized.luckyShotsRemaining.toLong(),
             "lastDailyBonusClaimDay" to sanitized.lastDailyBonusClaimDay,
+            "lastFreeLuckyShotDay" to sanitized.lastFreeLuckyShotDay,
+            "lastDailyMissionsDay" to sanitized.lastDailyMissionsDay,
             "updatedAt" to FieldValue.serverTimestamp()
         )
     }
@@ -294,8 +323,10 @@ class FirestoreProfileRepository(
             equippedBoardTheme = equippedBoard,
             chestSlots = chests,
             missions = missions,
-            luckyShotsRemaining = (data["luckyShotsRemaining"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 2,
-            lastDailyBonusClaimDay = (data["lastDailyBonusClaimDay"] as? Number)?.toLong()?.coerceAtLeast(0L) ?: 0L
+            luckyShotsRemaining = (data["luckyShotsRemaining"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 1,
+            lastDailyBonusClaimDay = (data["lastDailyBonusClaimDay"] as? Number)?.toLong()?.coerceAtLeast(0L) ?: 0L,
+            lastFreeLuckyShotDay = (data["lastFreeLuckyShotDay"] as? Number)?.toLong()?.coerceAtLeast(0L) ?: 0L,
+            lastDailyMissionsDay = (data["lastDailyMissionsDay"] as? Number)?.toLong()?.coerceAtLeast(0L) ?: 0L
         )
     }
 
